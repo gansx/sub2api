@@ -52,7 +52,7 @@ jobs:
           fi
 
       - name: Push fork
-        if: steps.merge.outputs.updated == "true"
+        if: steps.merge.outputs.updated == 'true'
         run: git push origin main
 
       - name: Summary
