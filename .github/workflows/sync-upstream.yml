@@ -1,0 +1,63 @@
+name: Sync upstream
+
+on:
+  schedule:
+    # 每天 03:17 UTC（北京时间 11:17）自动同步上游
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/Wei-Shaw/sub2api.git
+          git fetch --no-tags upstream main
+
+      - name: Merge upstream into fork
+        id: merge
+        run: |
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date with upstream."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          before=$(git rev-parse HEAD)
+          git merge --no-edit upstream/main
+          after=$(git rev-parse HEAD)
+          if [ "$before" = "$after" ]; then
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "updated=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push fork
+        if: steps.merge.outputs.updated == "true"
+        run: git push origin main
+
+      - name: Summary
+        run: |
+          echo "### Sync result" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Updated: ${{ steps.merge.outputs.updated }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Fork HEAD: \`$(git rev-parse --short HEAD)\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Upstream main: \`$(git rev-parse --short upstream/main)\`" >> "$GITHUB_STEP_SUMMARY"
